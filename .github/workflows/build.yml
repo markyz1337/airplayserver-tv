@@ -1,1 +1,41 @@
-ddd
+name: Build Peretele AirPlay
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dezarhivare
+        run: unzip -q peretele-airplay.zip -d src
+      - name: Submodule din proiectul original
+        run: |
+          git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/jqssun/android-airplay-server.git up
+          mkdir -p src/app/src/main/cpp/third_party
+          cp -a up/app/src/main/cpp/third_party/. src/app/src/main/cpp/third_party/
+          # patch-urile au nevoie de un repo git în UxPlay
+          cd src/app/src/main/cpp/third_party/UxPlay
+          rm -rf .git && git init -q && git add -A && git -c user.name=ci -c user.email=ci@local commit -qm base
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: "21"
+      - name: Build APK
+        working-directory: src
+        run: chmod +x gradlew && ./gradlew assembleRelease --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Peretele-AirPlay-apk
+          path: src/app/build/outputs/apk/release/*.apk
+      - name: Publicare in Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp src/app/build/outputs/apk/release/*.apk Peretele-AirPlay.apk
+          gh release create "v${{ github.run_number }}" Peretele-AirPlay.apk \
+            --title "Peretele AirPlay (build ${{ github.run_number }})" \
+            --notes "APK pentru Android TV, construit automat." \
+            --target "${{ github.sha }}"
